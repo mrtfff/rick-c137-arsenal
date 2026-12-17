@@ -1,0 +1,109 @@
+name: Build Windows executables
+
+on:
+  push:
+    branches: [main, feat/exe-web]
+    paths:
+      - 'viewer.py'
+      - 'arsenal_cli.py'
+      - 'update_readme.py'
+      - 'requirements.txt'
+      - 'data/**'
+      - 'docs/img/**'
+      - 'packaging/**'
+      - '.github/workflows/build-exe.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-exe-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build Viewer.exe and CLI.exe
+    runs-on: windows-latest
+    steps:
+      - name: Checkout project files needed for packaging
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            /viewer.py
+            /arsenal_cli.py
+            /update_readme.py
+            /requirements.txt
+            /data/
+            /docs/img/
+            /packaging/
+          sparse-checkout-cone-mode: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Install packaging dependencies
+        run: python -m pip install --upgrade pip pillow pyinstaller
+
+      - name: Build GUI viewer executable
+        run: >
+          pyinstaller --noconfirm --clean --onefile --windowed
+          --name RickC137Arsenal
+          --icon packaging/app.ico
+          --add-data "data;data"
+          --add-data "docs/img;img"
+          --hidden-import update_readme
+          --hidden-import PIL._tkinter_finder
+          viewer.py
+
+      - name: Build CLI executable
+        run: >
+          pyinstaller --noconfirm --clean --onefile --console
+          --name rick-c137-arsenal-cli
+          --icon packaging/app.ico
+          --add-data "data;data"
+          --hidden-import update_readme
+          arsenal_cli.py
+
+      - name: Smoke test the CLI executable
+        shell: pwsh
+        run: |
+          dist\rick-c137-arsenal-cli.exe --version
+          dist\rick-c137-arsenal-cli.exe search portal
+          dist\rick-c137-arsenal-cli.exe show "tag#003"
+          dist\rick-c137-arsenal-cli.exe stats
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Verify executables exist
+        shell: pwsh
+        run: |
+          Get-Item dist\RickC137Arsenal.exe, dist\rick-c137-arsenal-cli.exe | Select-Object Name, Length
+
+      - name: Upload executables as workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: rick-c137-arsenal-windows-exe
+          path: |
+            dist/RickC137Arsenal.exe
+            dist/rick-c137-arsenal-cli.exe
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish v1.0.0 release assets
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/feat/exe-web' || github.ref == 'refs/heads/main')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v1.0.0"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/RickC137Arsenal.exe dist/rick-c137-arsenal-cli.exe --clobber
+          else
+            gh release create "$TAG" dist/RickC137Arsenal.exe dist/rick-c137-arsenal-cli.exe \
+              --target "$GITHUB_SHA" \
+              --title "Rick C-137 Arsenal v1.0.0" \
+              --notes "Windows desktop viewer and command-line tool for the Rick C-137 Multiverse Arsenal, built from this commit. Browse the same archive online at https://mrtfff.github.io/rick-c137-arsenal/"
+          fi

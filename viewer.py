@@ -23,13 +23,57 @@ if sys.platform == "win32":
             pass
 
 # File & Directory Paths
+FROZEN = bool(getattr(sys, "frozen", False))
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DATA_DIR = os.path.join(BASE_DIR, "data")
-ASSETS_DIR = os.path.join(BASE_DIR, "assets")
+BUNDLE_DIR = getattr(sys, "_MEIPASS", BASE_DIR)
+
+if FROZEN:
+    # A packaged exe is read-only: seed its data from the bundle and write
+    # edits to a per-user folder so changes survive restarts.
+    _user_root = os.environ.get("APPDATA") or os.path.join(os.path.expanduser("~"), ".rick-c137-arsenal")
+    _user_data = os.path.join(_user_root, "RickC137Arsenal", "data")
+    os.makedirs(_user_data, exist_ok=True)
+    for _name in ("gadgets.json", "categories.json", "threat_levels.json"):
+        _dst = os.path.join(_user_data, _name)
+        _src = os.path.join(BUNDLE_DIR, "data", _name)
+        if not os.path.exists(_dst) and os.path.exists(_src):
+            shutil.copy2(_src, _dst)
+    DATA_DIR = _user_data
+    ASSETS_DIR = os.path.join(BUNDLE_DIR, "assets")
+else:
+    DATA_DIR = os.path.join(BASE_DIR, "data")
+    ASSETS_DIR = os.path.join(BASE_DIR, "assets")
+
 BACKUP_DIR = os.path.join(DATA_DIR, "backups")
 GADGETS_FILE = os.path.join(DATA_DIR, "gadgets.json")
 CATEGORIES_FILE = os.path.join(DATA_DIR, "categories.json")
 THREAT_LEVELS_FILE = os.path.join(DATA_DIR, "threat_levels.json")
+
+
+def resolve_image_path(rel_path):
+    """Resolve an archive-relative capture path to a file on disk.
+
+    Source checkouts store original PNGs under assets/. A packaged exe bundles
+    the optimised WebP copies under img/ (with '#' stripped from file names).
+    """
+    if not rel_path:
+        return None
+    normalized = rel_path.replace("\\", "/")
+    candidates = [
+        os.path.join(BASE_DIR, normalized),
+        os.path.join(BUNDLE_DIR, normalized),
+    ]
+    if normalized.startswith("assets/"):
+        candidates.append(os.path.join(ASSETS_DIR, normalized.split("assets/", 1)[-1]))
+    if FROZEN:
+        parts = normalized.split("/")
+        if len(parts) >= 4 and parts[0] == "assets":
+            stem = os.path.splitext(parts[-1])[0].replace("#", "") + ".webp"
+            candidates.append(os.path.join(BUNDLE_DIR, "img", *parts[1:-1], stem))
+    for candidate in candidates:
+        if candidate and os.path.exists(candidate):
+            return candidate
+    return None
 
 
 def parse_timestamp_to_seconds(ts_str):
@@ -612,8 +656,8 @@ class GadgetViewerApp(tk.Tk):
         full_rel = imgs.get("full", "")
         focus_rel = imgs.get("focus", "")
 
-        self.current_full_path = os.path.join(BASE_DIR, full_rel) if full_rel else None
-        self.current_focus_path = os.path.join(BASE_DIR, focus_rel) if focus_rel else None
+        self.current_full_path = resolve_image_path(full_rel)
+        self.current_focus_path = resolve_image_path(focus_rel)
 
         self.load_thumbnail(self.current_full_path, self.full_img_label, "full")
         self.load_thumbnail(self.current_focus_path, self.focus_img_label, "focus")
@@ -748,7 +792,12 @@ class GadgetViewerApp(tk.Tk):
             for key in ("full", "focus"):
                 rel_path = imgs.get(key)
                 if rel_path:
-                    abs_path = os.path.join(BASE_DIR, rel_path)
+                    abs_path = resolve_image_path(rel_path)
+                    if not abs_path:
+                        continue
+                    if FROZEN and os.path.abspath(abs_path).startswith(os.path.abspath(BUNDLE_DIR)):
+                        # Never touch files bundled inside the packaged exe.
+                        continue
                     if os.path.exists(abs_path):
                         try:
                             os.remove(abs_path)

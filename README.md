@@ -79,6 +79,55 @@ python update_readme.py
 
 ---
 
+### 4. Multiverse Arsenal Website (`docs/`)
+A static, self-contained GitHub Pages site for browsing the whole archive.
+
+**Live site:** https://mrtfff.github.io/rick-c137-arsenal/
+
+* **Full archive browser:** Search and filter all 182 entries by season, category, threat level or free text, with pagination and a detail dialog showing the full scene next to the focused crop.
+* **Threat & category breakdown:** Interactive bar charts that filter the archive when clicked.
+* **Desktop downloads:** Direct links to the Windows viewer and CLI releases.
+* **Self-contained:** Optimized WebP captures, bundled fonts and a generated dataset (`docs/data/gadgets.js`) mean the site needs no server or build step at runtime.
+
+Rebuild the site dataset and optimized images after changing `data/gadgets.json` or `assets/`:
+
+```bash
+python scripts/build_web_assets.py
+```
+
+The deployment workflow is in `.github/workflows/pages.yml`.
+
+---
+
+### 5. Command-Line Tool (`arsenal_cli.py`)
+Search, inspect and export the archive from a terminal. The same script is packaged as a standalone Windows executable.
+
+```bash
+python arsenal_cli.py search portal
+python arsenal_cli.py list --season 1 --threat 2
+python arsenal_cli.py show "tag#003"
+python arsenal_cli.py stats
+python arsenal_cli.py random --category 0
+python arsenal_cli.py export --format csv --output arsenal.csv
+```
+
+Run `python arsenal_cli.py --help` for every filter and option.
+
+---
+
+## Windows Executables
+
+The [v1.0.0 release](https://github.com/mrtfff/rick-c137-arsenal/releases/tag/v1.0.0) ships two single-file Windows executables built by GitHub Actions (`.github/workflows/build-exe.yml`):
+
+| File | What it does |
+| :--- | :--- |
+| `RickC137Arsenal.exe` | Desktop viewer & editor (Tkinter). Bundles the data and optimized captures; edits are saved to `%APPDATA%\RickC137Arsenal\data\` so they persist across launches. |
+| `rick-c137-arsenal-cli.exe` | Console tool for search, stats, random picks and JSON/CSV exports. |
+
+Both are also uploaded as workflow artifacts on every push to `main` or `feat/exe-web`. Run `python viewer.py` or `python arsenal_cli.py` directly if you prefer working from source.
+
+---
+
 ## Data Schema (`data/gadgets.json`)
 
 Screen capture assets are organized under `assets/season_XX/episode_YY/`. Each gadget entry strictly adheres to the following JSON structure:

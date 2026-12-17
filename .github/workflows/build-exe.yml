@@ -77,6 +77,22 @@ jobs:
           dist\rick-c137-arsenal-cli.exe stats
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Smoke test the GUI executable
+        shell: pwsh
+        run: |
+          $env:APPDATA = Join-Path $env:RUNNER_TEMP "arsenal-appdata"
+          $process = Start-Process -FilePath "dist\RickC137Arsenal.exe" -PassThru
+          Start-Sleep -Seconds 12
+          if ($process.HasExited) {
+            throw "RickC137Arsenal.exe exited early with code $($process.ExitCode)"
+          }
+          $dataFile = Join-Path $env:APPDATA "RickC137Arsenal\data\gadgets.json"
+          if (-not (Test-Path $dataFile)) {
+            throw "Viewer did not seed user data at $dataFile"
+          }
+          Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+          Write-Host "GUI viewer launched and seeded user data successfully."
+
       - name: Verify executables exist
         shell: pwsh
         run: |
